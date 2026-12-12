@@ -9,6 +9,14 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
 
 ## [1.1.7] — 2026-12-12
 
+### Sécurité
+
+- **Dépendances du frontend** (`npm audit`, niveau « high » → échec du CI) : mise à jour dans
+  `frontend/package-lock.json` de deux dépendances transitives, sans toucher à `package.json` —
+  `dompurify` 3.4.17 → 3.5.1 (via `mermaid`, qui l'utilise pour assainir le SVG des diagrammes ; contournements de
+  `SAFE_FOR_TEMPLATES`, GHSA-qm7q-q8h9-jg8q et GHSA-hrxw-jjj6-2g2j) et `fast-uri` 3.1.8 → 3.1.9 (via `ajv` ; quatre
+  avis de gravité modérée sur l'analyse des URI). `npm audit` ne signale plus aucune vulnérabilité.
+
 ### Corrigé
 
 - **API PISTE (Légifrance, Judilibre) : HTTP 429 « Too Many Requests »**. Le client n'avait aucune limitation de
