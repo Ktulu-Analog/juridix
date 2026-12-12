@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Ktulu-Analog/juridix/actions/workflows/ci.yml/badge.svg)](https://github.com/Ktulu-Analog/juridix/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.1.5-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.7-green.svg)](CHANGELOG.md)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8D8?logo=tauri)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.77+-orange?logo=rust)](https://rustup.rs)
 
@@ -43,6 +43,20 @@ L'application est **souveraine par conception** :
   Qdrant local ou auto-hébergé — jamais de service SaaS imposé.
 - **Aucune ressource tierce au chargement** : polices et styles sont embarqués, et Juridix
   n'affiche plus d'images distantes (voir [Sécurité](#sécurité)).
+
+---
+
+## Version 1.1.7
+
+Correctif : erreur **HTTP 429** (« Too Many Requests ») des API PISTE (Légifrance, Judilibre) — limitation de débit
+et reprise automatique. Aucune migration à prévoir. Détail : [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Version 1.1.6
+
+Correctif : erreur **HTTP 422** (`extra_forbidden`) avec les modèles qui valident strictement le corps des
+requêtes, lors d'un appel d'outil MCP. Aucune migration à prévoir. Détail : [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -251,6 +265,8 @@ Si votre clé Qdrant est un **JWT** (commence par `eyJ`), vous pouvez également
 | `RAG_TOP_K` | `20` | Chunks récupérés avant reranking |
 | `RAG_TOP_RERANK` | `5` | Chunks conservés après reranking |
 | `RAG_MIN_SCORE` | `0.15` | Score minimum (filtre qualité) |
+| `PISTE_MIN_INTERVAL_MS` | `250` | Intervalle minimal entre deux requêtes PISTE d'une même API (Légifrance, Judilibre) ; `0` = pas de cadence |
+| `PISTE_MAX_RETRIES` | `3` | Nouvelles tentatives après un HTTP 429 de PISTE (`Retry-After` respecté) |
 | `RUST_LOG` | `juridix=info` | Niveau de log (`debug`, `info`, `warn`) |
 
 Le pré-filtre Winnow n'est **pas** piloté par une variable d'environnement : c'est une préférence

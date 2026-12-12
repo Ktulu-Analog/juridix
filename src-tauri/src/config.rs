@@ -112,6 +112,17 @@ pub fn rag_image_top_k() -> usize {
     env_usize("RAG_IMAGE_TOP_K", 5)
 }
 
+/// Intervalle minimal (ms) entre deux requêtes vers une même API PISTE (Légifrance, Judilibre
+/// ont chacune leur file). `0` désactive la cadence. Défaut : 250 ms (≈ 4 requêtes/s).
+pub fn piste_min_interval_ms() -> u64 {
+    env_u64("PISTE_MIN_INTERVAL_MS", 250)
+}
+
+/// Nombre maximal de nouvelles tentatives après un HTTP 429 de PISTE (défaut : 3).
+pub fn piste_max_retries() -> usize {
+    env_usize("PISTE_MAX_RETRIES", 3)
+}
+
 // ── LLM ───────────────────────────────────────────────────────────────────────
 
 /// Nombre maximum de tokens pour les appels LLM principaux (défaut : 100000).

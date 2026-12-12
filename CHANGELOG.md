@@ -7,6 +7,43 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
 
 ---
 
+## [1.1.7] — 2026-12-12
+
+### Corrigé
+
+- **API PISTE (Légifrance, Judilibre) : HTTP 429 « Too Many Requests »**. Le client n'avait aucune limitation de
+  débit (seulement un cache des recherches identiques et 3 à 4 vérifications simultanées au plus) ni gestion du
+  429 : un dépassement de quota remontait tel quel à l'utilisateur. `PisteClient` (`juridique/client.rs`,
+  point de passage des 73 appels PISTE) applique désormais :
+  - une **cadence** minimale entre deux requêtes d'une même API — Légifrance et Judilibre ont chacune leur file —
+    réglable par `PISTE_MIN_INTERVAL_MS` (défaut 250 ms, `0` pour désactiver) ;
+  - une **reprise automatique après un 429**, en respectant l'en-tête `Retry-After` (secondes ou date HTTP), sinon
+    avec un backoff exponentiel (1 s, 2 s, 4 s…), jusqu'à `PISTE_MAX_RETRIES` nouvelles tentatives (défaut 3) ;
+  - une **pause partagée** : un 429 retarde aussi les requêtes concurrentes de la même API, qui n'insistent plus ;
+  - un **échec rapide** quand `Retry-After` dépasse 10 s (la requête de l'utilisateur n'est pas bloquée), avec un
+    message explicite : « quota dépassé, réessayez dans ~N s ».
+
+### Modifié
+
+- Documentation : suppression des copies obsolètes `src-tauri/README.md` et `src-tauri/CHANGELOG.md` (celles de la
+  racine font foi) ; `src-tauri/ROADMAP.md`, qui n'avait pas d'équivalent, est déplacée vers `docs/ROADMAP.md`
+  (où `secureStorage.ts` la référence déjà).
+
+---
+
+## [1.1.6] — non publiée
+
+### Corrigé
+
+- **HTTP 422 « extra_forbidden » avec certains modèles** (`messages[n].assistant.annotations`, `audio`,
+  `function_call`, `refusal`). Quand le modèle demandait un outil MCP, son message assistant brut était renvoyé tel
+  quel dans la requête suivante, avec les champs propres à la réponse (tous à `null`). Les serveurs qui valident
+  strictement le corps de la requête les refusent. Le message est désormais nettoyé avant d'être rejoué
+  (`assistant_message_for_replay`) : les champs `null` et une `annotations` vide sont retirés, `content` (légitimement
+  `null` avec des `tool_calls`), `tool_calls` et les autres champs utiles (ex. `reasoning_content`) sont conservés.
+
+---
+
 ## [1.1.5] — 2026-10-30
 
 ### Sécurité

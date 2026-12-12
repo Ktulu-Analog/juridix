@@ -846,6 +846,29 @@ async fn rag_status(State(state): State<Arc<AppState>>) -> Json<Value> {
 
 // ── Chat ──────────────────────────────────────────────────────────────────────
 
+/// Message assistant renvoyé par le modèle, nettoyé avant d'être rejoué dans la requête
+/// suivante (boucle d'appel d'outils MCP).
+///
+/// Les réponses « chat completions » portent des champs propres à la réponse, souvent à
+/// `null` (`annotations`, `audio`, `function_call`, `refusal`…). Beaucoup de serveurs les
+/// tolèrent, mais ceux qui valident strictement le corps de la requête (HTTP 422
+/// « extra_forbidden ») les refusent. On retire donc tout champ `null` — sauf `content`,
+/// qui vaut légitimement `null` quand le message ne contient que des `tool_calls` — ainsi
+/// qu'une liste `annotations` vide. Tout le reste est conservé tel quel (`tool_calls`,
+/// `reasoning_content`…), pour ne rien changer au comportement des modèles qui l'exigent.
+fn assistant_message_for_replay(msg: &Value) -> Value {
+    let mut m = msg.clone();
+    if let Some(obj) = m.as_object_mut() {
+        obj.retain(|k, v| {
+            k == "content"
+                || !(v.is_null()
+                    || (k == "annotations" && v.as_array().is_some_and(|a| a.is_empty())))
+        });
+        obj.entry("role").or_insert_with(|| json!("assistant"));
+    }
+    m
+}
+
 async fn chat(State(state): State<Arc<AppState>>, Json(req): Json<ChatRequest>) -> Response {
     let creds = state.credentials.read().await.clone();
     // Resolve system prompt
@@ -1291,7 +1314,8 @@ async fn chat(State(state): State<Arc<AppState>>, Json(req): Json<ChatRequest>) 
             }
 
             // Ajouter le message assistant avec ses tool_calls dans la conversation
-            loop_messages.push(msg.clone());
+            // (nettoyé : cf. `assistant_message_for_replay`)
+            loop_messages.push(assistant_message_for_replay(msg));
 
             // Exécuter chaque tool_call
             if let Some(tool_calls) = msg["tool_calls"].as_array() {
@@ -2680,5 +2704,80 @@ mod no_tools_notice_tests {
         append_no_tools_notice(&mut payload);
         assert_eq!(payload[0]["content"], "bonjour");
         append_no_tools_notice(&mut []);
+    }
+}
+
+#[cfg(test)]
+mod replay_message_tests {
+    use super::*;
+
+    /// Message assistant tel que le renvoie un serveur compatible OpenAI pour un appel d'outil.
+    fn raw_tool_call_message() -> Value {
+        json!({
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "annotations": null,
+            "audio": null,
+            "function_call": null,
+            "tool_calls": [{
+                "id": "call_1",
+                "type": "function",
+                "function": { "name": "rechercher", "arguments": "{\"q\":\"art. 1240\"}" }
+            }]
+        })
+    }
+
+    #[test]
+    fn strips_null_response_only_fields_rejected_by_strict_servers() {
+        // Régression : HTTP 422 « extra_forbidden » sur annotations/audio/function_call/refusal.
+        let out = assistant_message_for_replay(&raw_tool_call_message());
+        for k in ["annotations", "audio", "function_call", "refusal"] {
+            assert!(out.get(k).is_none(), "« {k} » doit être retiré : {out}");
+        }
+    }
+
+    #[test]
+    fn keeps_what_the_next_turn_needs() {
+        let out = assistant_message_for_replay(&raw_tool_call_message());
+        assert_eq!(out["role"], "assistant");
+        // `content: null` est légitime avec des tool_calls : il est conservé tel quel.
+        assert!(out.as_object().unwrap().contains_key("content"));
+        assert!(out["content"].is_null());
+        // Les tool_calls sont intacts (le tour suivant y fait référence par `id`).
+        assert_eq!(out["tool_calls"], raw_tool_call_message()["tool_calls"]);
+    }
+
+    #[test]
+    fn drops_empty_annotations_but_keeps_meaningful_extras() {
+        let msg = json!({
+            "role": "assistant", "content": "Je cherche.", "annotations": [],
+            "reasoning_content": "Il faut consulter le code.",
+            "tool_calls": [{"id": "c", "type": "function", "function": {"name": "f", "arguments": "{}"}}]
+        });
+        let out = assistant_message_for_replay(&msg);
+        assert!(out.get("annotations").is_none());
+        assert_eq!(out["content"], "Je cherche.");
+        assert_eq!(out["reasoning_content"], "Il faut consulter le code.");
+        // Une `annotations` non vide (citations) n'est pas supprimée silencieusement.
+        let with =
+            json!({"role": "assistant", "content": "x", "annotations": [{"type": "url_citation"}]});
+        assert_eq!(
+            assistant_message_for_replay(&with)["annotations"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn restores_role_if_the_server_omitted_it_and_does_not_mutate_input() {
+        let msg = json!({"content": null, "tool_calls": []});
+        assert_eq!(assistant_message_for_replay(&msg)["role"], "assistant");
+        let raw = raw_tool_call_message();
+        let before = raw.clone();
+        let _ = assistant_message_for_replay(&raw);
+        assert_eq!(raw, before);
     }
 }
