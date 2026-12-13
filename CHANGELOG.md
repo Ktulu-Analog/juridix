@@ -7,7 +7,7 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
 
 ---
 
-## [1.1.7] — 2026-12-12
+## [1.1.8] — 2026-12-13
 
 ### Sécurité
 
@@ -33,6 +33,29 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
     chiffrée créée avec l'ancienne version a été rouverte avec la nouvelle (et inversement) : données, contrôle
     d'intégrité et HMAC des pages intacts, mauvaise clé toujours refusée.
 
+### Modifié
+
+- **Version minimale de Rust : 1.89** au lieu de 1.77, valeur inexacte : l'arbre de dépendances de la 1.1.5 exigeait déjà Rust 1.89
+  (`aes`) et celui-ci aussi (`aes`, `rusqlite`). La compilation a été vérifiée avec Rust 1.89.0. Ce relèvement active des suggestions de clippy
+  jusque-là masquées par l'ancien `rust-version` ; elles sont appliquées (équivalences exactes, sans changement de
+  comportement) : `map_or(true, …)` → `is_none_or(…)` dans `code_query.rs`, `temporal.rs`, `verify.rs` et
+  `verify_ext.rs`, et `% 2 == 0` → `is_multiple_of(2)` dans `verify_ext.rs`.
+
+### Supprimé
+
+- **Dépendances inutilisées** retirées de `src-tauri/Cargo.toml` : `quick-xml` (0.41), `tokio-stream` et `tower` (0.4) (signalées par
+  `cargo::unused_dependencies` ; aucune n'était référencée dans le code). `Cargo.lock` perd ces trois entrées, rien
+  d'autre ne change.
+- **Règles d'ignorance de `cargo audit`** (`src-tauri/.cargo/audit.toml`) : retrait des deux règles d'ignorance devenues sans objet depuis la montée de
+  `jsonwebtoken` en 12 — `RUSTSEC-2023-0071` (`rsa`, attaque Marvin) et `RUSTSEC-2026-0387` (`crypto-bigint` 0.5.5, à
+  retirer « dès que `jsonwebtoken` adopte `crypto-bigint` ≥ 0.7.6 », désormais en 0.7.12) — ainsi que du bloc commenté
+  relatif à `quick-xml` / `lopdf`. `cargo audit` donne le même résultat sans aucune règle d'ignorance : plus rien
+  ne risque de masquer une réapparition de ces avis.
+
+---
+
+## [1.1.7] — 2026-12-12
+
 ### Corrigé
 
 - **API PISTE (Légifrance, Judilibre) : HTTP 429 « Too Many Requests »**. Le client n'avait aucune limitation de
@@ -47,7 +70,7 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
   - un **échec rapide** quand `Retry-After` dépasse 10 s (la requête de l'utilisateur n'est pas bloquée), avec un
     message explicite : « quota dépassé, réessayez dans ~N s ».
 
-### Modifié
+### Supprimé
 
 - Documentation : suppression des copies obsolètes `src-tauri/README.md` et `src-tauri/CHANGELOG.md` (celles de la
   racine font foi) ; `src-tauri/ROADMAP.md`, qui n'avait pas d'équivalent, est déplacée vers `docs/ROADMAP.md`

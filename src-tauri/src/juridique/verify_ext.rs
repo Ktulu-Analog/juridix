@@ -435,14 +435,13 @@ fn extract_straight_quotes(text: &str, masked: &str) -> Vec<QuoteRef> {
             .match_indices('"')
             .map(|(i, _)| para_start + i)
             .collect();
-        if positions.len() >= 2 && positions.len() % 2 == 0 {
+        if positions.len() >= 2 && positions.len().is_multiple_of(2) {
             for pair in positions.chunks(2) {
                 let (a, b) = (pair[0], pair[1]);
                 let before = masked[..a].chars().last();
                 let after = masked[b + 1..].chars().next();
-                // `map_or` plutôt qu'`is_none_or` (1.82) : le MSRV du projet est 1.77.
-                let open_ok = before.map_or(true, |c| !c.is_alphanumeric());
-                let close_ok = after.map_or(true, |c| !c.is_alphanumeric());
+                let open_ok = before.is_none_or(|c| !c.is_alphanumeric());
+                let close_ok = after.is_none_or(|c| !c.is_alphanumeric());
                 let inner = &masked[a + 1..b];
                 if !open_ok
                     || !close_ok

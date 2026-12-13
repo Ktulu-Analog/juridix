@@ -4,7 +4,7 @@ Merci de l'intérêt pour Juridix ! Ce guide explique comment contribuer efficac
 
 ## Prérequis
 
-- Rust ≥ 1.77 — [rustup.rs](https://rustup.rs)
+- Rust ≥ 1.89 — [rustup.rs](https://rustup.rs)
 - Node.js ≥ 18 — [nodejs.org](https://nodejs.org)
 - Tauri CLI v2 — `cargo install tauri-cli --version "^2"`
 

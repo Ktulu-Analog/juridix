@@ -543,7 +543,7 @@ pub fn only_code(hits: Vec<Hit>, code: &str) -> Vec<Hit> {
         .filter(|h| {
             h.code_titre
                 .as_deref()
-                .map_or(true, |t| code_matches(t, code))
+                .is_none_or(|t| code_matches(t, code))
         })
         .collect()
 }

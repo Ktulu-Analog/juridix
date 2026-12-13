@@ -1,10 +1,10 @@
 [package]
 name = "juridix"
-version = "1.1.7"
+version = "1.1.8"
 description = "Juridix – Assistant juridique IA"
 authors = ["Pierre Couget <ktulu.analog@gmail.com>"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.89"
 
 [lib]
 name = "juridix_lib"
@@ -26,7 +26,6 @@ tauri-plugin-fs = "2"
 # HTTP server
 axum = { version = "0.7", features = ["multipart"] }
 tokio = { version = "1", features = ["full"] }
-tower = "0.4"
 tower-http = { version = "0.5", features = ["cors"] }
 
 # HTTP client
@@ -63,7 +62,6 @@ once_cell = "1"
 dotenvy = "0.15"
 bytes = "1"
 futures = "0.3"
-tokio-stream = "0.1"
 regex = "1"
 
 # JWT pour Qdrant granular access keys
@@ -74,7 +72,6 @@ sha2 = "0.10"
 zip = "9"
 # Vérification des signatures minisign du pack MCP (aucune dépendance transitive)
 minisign-verify = "0.3"
-quick-xml = { version = "0.41", features = ["serialize"] }
 encoding_rs = "0.8"
 urlencoding = "2"
 

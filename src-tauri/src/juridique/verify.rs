@@ -792,7 +792,7 @@ pub fn extract_article_refs(text: &str) -> Vec<ArticleRef> {
     // Chevauchements (ne devrait pas arriver) : on garde la première.
     let mut dedup: Vec<RawRef> = Vec::with_capacity(found.len());
     for r in found {
-        if dedup.last().map_or(true, |p| r.start >= p.end) {
+        if dedup.last().is_none_or(|p| r.start >= p.end) {
             dedup.push(r);
         }
     }
@@ -1771,7 +1771,7 @@ impl LegifranceLookup {
                 .filter(|m| {
                     m.code_titre
                         .as_deref()
-                        .map_or(true, |t| code_matches(t, code))
+                        .is_none_or(|t| code_matches(t, code))
                 })
                 .collect()
         };

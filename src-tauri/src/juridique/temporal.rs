@@ -190,7 +190,7 @@ pub fn analyser(versions: &[VersionInfo], date: NaiveDate) -> Analyse {
         .filter(|v| v.debut.is_some_and(|d| d <= date))
         .max_by_key(|v| v.debut);
     let applicable = candidate
-        .filter(|v| v.fin.map_or(true, |f| date <= f))
+        .filter(|v| v.fin.is_none_or(|f| date <= f))
         .cloned();
     let depuis: Vec<VersionInfo> = versions
         .iter()

@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/Ktulu-Analog/juridix/actions/workflows/ci.yml/badge.svg)](https://github.com/Ktulu-Analog/juridix/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.1.7-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.8-green.svg)](CHANGELOG.md)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8D8?logo=tauri)](https://tauri.app)
-[![Rust](https://img.shields.io/badge/Rust-1.77+-orange?logo=rust)](https://rustup.rs)
+[![Rust](https://img.shields.io/badge/Rust-1.89+-orange?logo=rust)](https://rustup.rs)
 
 Juridix est un assistant IA desktop spécialisé en droit français. Il permet d'**interroger
 directement les sources officielles** — **Légifrance** (codes, lois, décrets, JO, conventions
@@ -43,6 +43,15 @@ L'application est **souveraine par conception** :
   Qdrant local ou auto-hébergé — jamais de service SaaS imposé.
 - **Aucune ressource tierce au chargement** : polices et styles sont embarqués, et Juridix
   n'affiche plus d'images distantes (voir [Sécurité](#sécurité)).
+
+---
+
+## Version 1.1.8
+
+**Sécurité et maintenance** : mise à jour des dépendances signalées par `npm audit` et `cargo audit` (dont
+`jsonwebtoken` 12 et `rusqlite` 0.43 / SQLCipher 4.20), version minimale de Rust relevée à **1.89** (valeur réelle),
+et suppression de dépendances et de règles d'audit devenues inutiles. Les bases chiffrées existantes restent lisibles ;
+aucune migration à prévoir. Détail, dont la liste des suppressions : [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -128,7 +137,7 @@ des blocs ECharts par une analyse JSON et met à jour les dépendances vulnérab
 
 ## Prérequis
 
-### Rust ≥ 1.77
+### Rust ≥ 1.89
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source ~/.cargo/env
