@@ -201,7 +201,7 @@ pub fn generate_qdrant_jwt_with_ttl(
     encode(
         &header,
         &claims,
-        &EncodingKey::from_secret(admin_key.as_bytes()),
+        &EncodingKey::from_secret(admin_key.as_bytes())?,
     )
 }
 
@@ -219,7 +219,7 @@ fn generate_readonly_jwt(admin_key: &str) -> Result<String, jsonwebtoken::errors
     encode(
         &header,
         &claims,
-        &EncodingKey::from_secret(admin_key.as_bytes()),
+        &EncodingKey::from_secret(admin_key.as_bytes())?,
     )
 }
 
@@ -231,12 +231,9 @@ pub fn generate_admin_jwt(admin_key: &str) -> Result<String, String> {
     let claims = serde_json::json!({ "exp": exp }); // pas de claim "access" = manage
     let mut header = Header::new(Algorithm::HS256);
     header.typ = None;
-    encode(
-        &header,
-        &claims,
-        &EncodingKey::from_secret(admin_key.as_bytes()),
-    )
-    .map_err(|e| e.to_string())
+    // jsonwebtoken ≥ 12 : `from_secret` est faillible (clé vide refusée).
+    let key = EncodingKey::from_secret(admin_key.as_bytes()).map_err(|e| e.to_string())?;
+    encode(&header, &claims, &key).map_err(|e| e.to_string())
 }
 
 // ── Embeddings via Albert ─────────────────────────────────────────────────────
@@ -1060,5 +1057,101 @@ pub fn build_system_with_rag(base_system: &str, context: Option<&str>) -> String
             "══════════════════════════════════════════════"
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod jwt_tests {
+    use super::*;
+    use base64::Engine;
+    use serde_json::Value;
+
+    fn part(token: &str, i: usize) -> Value {
+        let raw = token.split('.').nth(i).expect("JWT à 3 segments");
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(raw)
+            .expect("base64url");
+        serde_json::from_slice(&bytes).expect("JSON")
+    }
+
+    /// Vérifie la signature HS256 avec la bibliothèque, indépendamment de la génération.
+    fn verifies(token: &str, key: &str) -> bool {
+        use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
+        let mut v = Validation::new(Algorithm::HS256);
+        v.required_spec_claims.clear();
+        DecodingKey::from_secret(key.as_bytes())
+            .and_then(|k| decode::<Value>(token, &k, &v))
+            .is_ok()
+    }
+
+    #[test]
+    fn qdrant_header_has_alg_only_and_no_typ() {
+        // Qdrant répond 401 si le header contient `typ` : régression typique d'une montée de jsonwebtoken.
+        let cols = [QdrantCollectionAccess {
+            collection: "c1".into(),
+            access: "rw".into(),
+        }];
+        let t = generate_qdrant_jwt("cle-admin", &cols).unwrap();
+        assert_eq!(part(&t, 0), serde_json::json!({ "alg": "HS256" }));
+    }
+
+    #[test]
+    fn qdrant_token_is_signed_and_carries_the_right_access() {
+        // Format Qdrant : `w` n'est présent que pour l'accès en écriture.
+        let cols = [
+            QdrantCollectionAccess {
+                collection: "lecture".into(),
+                access: "r".into(),
+            },
+            QdrantCollectionAccess {
+                collection: "ecriture".into(),
+                access: "rw".into(),
+            },
+        ];
+        let t = generate_qdrant_jwt("cle-admin", &cols).unwrap();
+        assert!(verifies(&t, "cle-admin"));
+        assert!(!verifies(&t, "autre-cle"), "signée avec la mauvaise clé");
+        let c = part(&t, 1);
+        assert_eq!(
+            c["access"]["collections"]["lecture"],
+            serde_json::json!({ "r": true })
+        );
+        assert_eq!(
+            c["access"]["collections"]["ecriture"],
+            serde_json::json!({ "r": true, "w": true })
+        );
+        let exp = c["exp"].as_i64().unwrap() - chrono::Utc::now().timestamp();
+        assert!(
+            (365 * 24 * 3600 - 60..=365 * 24 * 3600 + 60).contains(&exp),
+            "exp ≈ 1 an : {exp}"
+        );
+    }
+
+    #[test]
+    fn admin_token_has_exp_and_no_access_claim() {
+        let t = generate_admin_jwt("cle-admin").unwrap();
+        assert!(verifies(&t, "cle-admin"));
+        assert_eq!(part(&t, 0), serde_json::json!({ "alg": "HS256" }));
+        let c = part(&t, 1);
+        assert!(
+            c.get("access").is_none(),
+            "pas de claim access = droits de gestion"
+        );
+        assert!(c["exp"].as_i64().unwrap() > chrono::Utc::now().timestamp());
+    }
+
+    #[test]
+    fn readonly_token_is_signed_without_typ() {
+        let t = generate_readonly_jwt("cle-admin").unwrap();
+        assert!(verifies(&t, "cle-admin"));
+        assert_eq!(part(&t, 0), serde_json::json!({ "alg": "HS256" }));
+    }
+
+    #[test]
+    fn empty_admin_key_is_refused_instead_of_signing_with_an_empty_secret() {
+        // jsonwebtoken ≥ 12 refuse une clé vide ; les appelants retombent alors sur la clé telle quelle.
+        assert!(generate_admin_jwt("").is_err());
+        assert!(generate_qdrant_jwt("", &[]).is_err());
+        assert!(generate_readonly_jwt("").is_err());
     }
 }

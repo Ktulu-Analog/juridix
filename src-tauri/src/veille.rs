@@ -915,7 +915,7 @@ impl Database {
     pub async fn veille_list(&self) -> DbResult<Vec<Veille>> {
         Ok(self
             .conn()
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(&format!(
                     "{SELECT_VEILLE} ORDER BY v.created_at ASC, v.rowid ASC"
                 ))?;
@@ -930,10 +930,10 @@ impl Database {
     pub async fn veille_get(&self, id: String) -> DbResult<Option<Veille>> {
         Ok(self
             .conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(&format!("{SELECT_VEILLE} WHERE v.id = ?1"))?;
                 let mut rows = stmt.query_map([&id], row_veille)?;
-                Ok(rows.next().transpose()?)
+                rows.next().transpose()
             })
             .await?)
     }
@@ -943,7 +943,7 @@ impl Database {
         let criteres = serde_json::to_string(&n.criteres)?;
         let (id2, now) = (id.clone(), now.to_string());
         self.conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 db.execute(
                     "INSERT INTO veilles (id, nom, criteres, active, frequence_heures, depuis, created_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -965,7 +965,7 @@ impl Database {
         let id2 = id.clone();
         let changed = self
             .conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let old: Option<String> = db
                     .query_row("SELECT criteres FROM veilles WHERE id = ?1", [&id2], |r| r.get(0))
                     .ok();
@@ -992,7 +992,7 @@ impl Database {
     pub async fn veille_delete(&self, id: String) -> DbResult<bool> {
         Ok(self
             .conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let tx = db.transaction()?;
                 tx.execute("DELETE FROM veille_resultats WHERE veille_id = ?1", [&id])?;
                 let n = tx.execute("DELETE FROM veilles WHERE id = ?1", [&id])?;
@@ -1012,7 +1012,7 @@ impl Database {
         let (vid, now) = (veille_id.to_string(), now.to_string());
         Ok(self
             .conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let tx = db.transaction()?;
                 let mut inserted = 0usize;
                 {
@@ -1043,7 +1043,7 @@ impl Database {
     ) -> DbResult<()> {
         let (id, now) = (id.to_string(), now.to_string());
         self.conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 if success {
                     db.execute(
                         "UPDATE veilles SET last_run_at = ?2, last_success_at = ?2, last_error = NULL, last_notice = ?3 WHERE id = ?1",
@@ -1066,12 +1066,12 @@ impl Database {
         let vid = veille_id.to_string();
         Ok(self
             .conn()
-            .call(move |db| {
-                Ok(db.execute(
+            .call(move |db| -> rusqlite::Result<_> {
+                db.execute(
                     "DELETE FROM veille_resultats WHERE veille_id = ?1 AND vu = 1
                        AND id NOT IN (SELECT id FROM veille_resultats WHERE veille_id = ?1 ORDER BY id DESC LIMIT ?2)",
                     rusqlite::params![vid, KEEP_SEEN],
-                )?)
+                )
             })
             .await?)
     }
@@ -1086,7 +1086,7 @@ impl Database {
         let vid = veille_id.to_string();
         Ok(self
             .conn()
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(
                     "SELECT id, veille_id, texte_id, source, fond, titre, nature, date_texte, detecte_le, vu
                        FROM veille_resultats
@@ -1123,7 +1123,8 @@ impl Database {
         let vid = veille_id.to_string();
         Ok(self
             .conn()
-            .call(move |db| match ids {
+            .call(move |db| -> rusqlite::Result<_> {
+                match ids {
                 None => Ok(db.execute("UPDATE veille_resultats SET vu = 1 WHERE veille_id = ?1 AND vu = 0", [&vid])?),
                 Some(ids) => {
                     let tx = db.transaction()?;
@@ -1137,6 +1138,7 @@ impl Database {
                     tx.commit()?;
                     Ok(n)
                 }
+                }
             })
             .await?)
     }
@@ -1145,7 +1147,7 @@ impl Database {
     pub async fn veille_non_lus(&self) -> DbResult<(i64, Vec<(String, i64)>)> {
         Ok(self
             .conn()
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(
                     "SELECT veille_id, COUNT(*) FROM veille_resultats WHERE vu = 0 GROUP BY veille_id ORDER BY veille_id",
                 )?;

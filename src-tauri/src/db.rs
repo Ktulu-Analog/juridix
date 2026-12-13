@@ -39,7 +39,7 @@ impl Database {
         let conn = Connection::open(path).await?;
 
         let key_literal = format!("x'{db_key_hex}'");
-        conn.call(move |db| {
+        conn.call(move |db| -> rusqlite::Result<_> {
             db.pragma_update(None, "key", &key_literal)?;
             // SQLCipher ne vérifie la clé qu'à la première vraie lecture des
             // pages : sans ce contrôle immédiat, une clé invalide ne se
@@ -55,7 +55,7 @@ impl Database {
              manuellement ?) ou fichier corrompu",
         )?;
 
-        conn.call(|db| {
+        conn.call(|db| -> rusqlite::Result<_> {
             db.execute_batch(
                 "CREATE TABLE IF NOT EXISTS conversations (
                     id         TEXT PRIMARY KEY,
@@ -80,26 +80,26 @@ impl Database {
         // Migration idempotente : ajout de dossier_id sur les bases déjà créées
         // avant ce champ. SQLite ne supporte pas `ADD COLUMN IF NOT EXISTS`,
         // donc on tente l'ALTER et on ignore l'erreur "duplicate column".
-        conn.call(|db| {
+        conn.call(|db| -> rusqlite::Result<_> {
             match db.execute("ALTER TABLE conversations ADD COLUMN dossier_id TEXT", []) {
                 Ok(_) => {}
                 Err(rusqlite::Error::SqliteFailure(_, Some(msg)))
                     if msg.contains("duplicate column") => {}
-                Err(e) => return Err(tokio_rusqlite::Error::Rusqlite(e)),
+                Err(e) => return Err(e),
             }
             Ok(())
         })
         .await?;
 
         // Autorisations des serveurs MCP (idempotent) : voir mcp_grants.rs.
-        conn.call(|db| {
+        conn.call(|db| -> rusqlite::Result<_> {
             db.execute_batch(crate::mcp_grants::SCHEMA_SQL)?;
             Ok(())
         })
         .await?;
 
         // Veille juridique : tables `veilles` et `veille_resultats` (idempotent).
-        conn.call(|db| {
+        conn.call(|db| -> rusqlite::Result<_> {
             db.execute_batch(crate::veille::SCHEMA_SQL)?;
             Ok(())
         })
@@ -113,7 +113,7 @@ impl Database {
     pub async fn list_mcp_grants(&self) -> Result<Vec<crate::mcp_grants::Grant>> {
         let rows = self
             .conn
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(
                     "SELECT server, fingerprint, tools, granted_at FROM mcp_grants ORDER BY server",
                 )?;
@@ -146,7 +146,7 @@ impl Database {
     /// Enregistre (ou remplace) l'autorisation d'un serveur MCP.
     pub async fn upsert_mcp_grant(&self, g: crate::mcp_grants::Grant) -> Result<()> {
         self.conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 db.execute(
                     "INSERT INTO mcp_grants (server, fingerprint, tools, granted_at) VALUES (?1, ?2, ?3, ?4)
                      ON CONFLICT(server) DO UPDATE SET
@@ -169,7 +169,7 @@ impl Database {
     /// Retire l'autorisation d'un serveur MCP (sans erreur si elle n'existe pas).
     pub async fn delete_mcp_grant(&self, server: String) -> Result<()> {
         self.conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 db.execute(
                     "DELETE FROM mcp_grants WHERE server = ?1",
                     rusqlite::params![server],
@@ -185,7 +185,7 @@ impl Database {
     pub async fn dump_all_tables(&self) -> Result<Vec<(String, Vec<serde_json::Value>)>> {
         let out = self
             .conn
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut result = Vec::new();
                 for table in list_user_tables(db)? {
                     let rows = dump_table(db, &table)?;
@@ -202,7 +202,7 @@ impl Database {
     /// redémarrage suivant, voir `rgpd.rs`).
     pub async fn purge_all(&self) -> Result<()> {
         self.conn
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut batch = String::from("PRAGMA secure_delete = ON;\nBEGIN;\n");
                 for t in list_user_tables(db)? {
                     batch.push_str(&format!("DELETE FROM {};\n", quote_ident(&t)));
@@ -228,7 +228,7 @@ impl Database {
         let shared = serde_json::to_string(&meta.shared_with).unwrap_or_else(|_| "[]".into());
         let vis = meta.visibility.as_str().to_string();
         self.conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 db.execute(
                     "INSERT INTO collection_meta (collection_name, owner_id, visibility, shared_with, created_at)
                      VALUES (?1, ?2, ?3, ?4, ?5)
@@ -246,7 +246,7 @@ impl Database {
     pub async fn get_collection_meta(&self, name: String) -> Result<Option<CollectionMeta>> {
         let row = self
             .conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(
                     "SELECT collection_name, owner_id, visibility, shared_with, created_at
                      FROM collection_meta WHERE collection_name = ?1",
@@ -260,7 +260,7 @@ impl Database {
                         r.get::<_, String>(4)?,
                     ))
                 })?;
-                Ok(rows.next().transpose()?)
+                rows.next().transpose()
             })
             .await?;
 
@@ -278,7 +278,7 @@ impl Database {
     pub async fn list_collection_meta(&self) -> Result<Vec<CollectionMeta>> {
         let rows = self
             .conn
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(
                     "SELECT collection_name, owner_id, visibility, shared_with, created_at
                      FROM collection_meta",
@@ -312,7 +312,7 @@ impl Database {
 
     pub async fn delete_collection_meta(&self, name: String) -> Result<()> {
         self.conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 db.execute(
                     "DELETE FROM collection_meta WHERE collection_name = ?1",
                     rusqlite::params![name],
@@ -326,7 +326,7 @@ impl Database {
     pub async fn list_conversations(&self) -> Result<Vec<Conversation>> {
         let rows = self
             .conn
-            .call(|db| {
+            .call(|db| -> rusqlite::Result<_> {
                 let mut stmt = db.prepare(
                     "SELECT id, title, space_id, messages, created_at, updated_at, dossier_id
                      FROM conversations ORDER BY updated_at DESC",
@@ -368,7 +368,7 @@ impl Database {
         let messages_json =
             serde_json::to_string(&conv.messages).unwrap_or_else(|_| "[]".to_string());
         self.conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 db.execute(
                     "INSERT INTO conversations (id, title, space_id, messages, created_at, updated_at, dossier_id)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -397,7 +397,7 @@ impl Database {
     pub async fn delete_conversation(&self, id: String) -> Result<bool> {
         let count = self
             .conn
-            .call(move |db| {
+            .call(move |db| -> rusqlite::Result<_> {
                 let n = db.execute(
                     "DELETE FROM conversations WHERE id = ?1",
                     rusqlite::params![id],
@@ -437,7 +437,7 @@ fn dump_table(db: &rusqlite::Connection, table: &str) -> rusqlite::Result<Vec<se
     use serde_json::{json, Value};
 
     let mut stmt = db.prepare(&format!("SELECT * FROM {}", quote_ident(table)))?;
-    let cols: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
+    let cols: Vec<String> = stmt.column_names().map(|c| c.to_string()).collect();
     let rows = stmt.query_map([], |row| {
         let mut obj = serde_json::Map::new();
         for (i, c) in cols.iter().enumerate() {
@@ -716,7 +716,7 @@ mod rgpd_db_tests {
             .await
             .unwrap();
         db.conn()
-            .call(|c| {
+            .call(|c| -> rusqlite::Result<_> {
                 c.execute(
                     "INSERT INTO conversations (id, title, space_id, messages, created_at, updated_at) \
                      VALUES ('c1', 'Titre', NULL, ?1, '2026-10-01', '2026-10-01')",

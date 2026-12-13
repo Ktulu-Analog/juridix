@@ -11,11 +11,27 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
 
 ### Sécurité
 
-- **Dépendances du frontend** (`npm audit`, niveau « high » → échec du CI) : mise à jour dans
+- **Dépendances du frontend** : mise à jour dans
   `frontend/package-lock.json` de deux dépendances transitives, sans toucher à `package.json` —
   `dompurify` 3.4.17 → 3.5.1 (via `mermaid`, qui l'utilise pour assainir le SVG des diagrammes ; contournements de
   `SAFE_FOR_TEMPLATES`, GHSA-qm7q-q8h9-jg8q et GHSA-hrxw-jjj6-2g2j) et `fast-uri` 3.1.8 → 3.1.9 (via `ajv` ; quatre
   avis de gravité modérée sur l'analyse des URI). `npm audit` ne signale plus aucune vulnérabilité.
+
+- **Dépendances Rust** :
+  - mises à jour de `Cargo.lock` seul : `cookie` 0.18.1 → 0.18.4 (RUSTSEC-2026-0594), `openssl` 0.10.79 → 0.10.82
+    (RUSTSEC-2026-0477), `quinn-udp` 0.5.14 → 0.5.16 (RUSTSEC-2026-0538), `serde_json` 1.0.149 → 1.0.157
+    (RUSTSEC-2026-0659, -0649, -0650) et `url` 2.5.8 → 2.5.9 (RUSTSEC-2026-0592) ;
+  - **`jsonwebtoken` 10 → 12** (RUSTSEC-2026-0620 : `curve25519-dalek` 4.1.3 → 5.1.0). Juridix n'utilise que HS256
+    (jetons Qdrant). Dans cette version `EncodingKey::from_secret` est faillible : une clé d'administration **vide**
+    est désormais refusée au lieu de signer un jeton avec une clé vide, et les appelants retombent sur la clé telle
+    quelle comme pour toute autre erreur de génération. Tests ajoutés sur le format des jetons (en-tête `{"alg":"HS256"}`
+    sans `typ`, signature, droits `r`/`w`, expiration) ;
+  - **`rusqlite` 0.31 → 0.43 et `tokio-rusqlite` 0.5 → 0.10** (RUSTSEC-2026-0459 : SQLite embarqué antérieur à 3.54).
+    SQLCipher passe de 4.5.3 (SQLite 3.39.4) à 4.20.0 (SQLite 3.54.1) ; les versions intermédiaires `libsqlite3-sys`
+    0.39.x, que `cargo audit` recommande, embarquent encore un SQLite vulnérable avec SQLCipher, d'où la cible 0.40.
+    Adaptation de `db.rs` et `veille.rs` à la nouvelle API (type d'erreur des fermetures de `call()`). Une base
+    chiffrée créée avec l'ancienne version a été rouverte avec la nouvelle (et inversement) : données, contrôle
+    d'intégrité et HMAC des pages intacts, mauvaise clé toujours refusée.
 
 ### Corrigé
 

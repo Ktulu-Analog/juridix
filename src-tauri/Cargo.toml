@@ -41,8 +41,8 @@ serde_yaml = "0.9"
 # secrets.rs) plutôt que SQLite en clair. "vendored-openssl" évite toute
 # dépendance à une lib crypto système : requiert Perl au moment du build
 # (voir README, section Prérequis) mais rien de plus à l'exécution.
-rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl"] }
-tokio-rusqlite = "0.5"
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
+tokio-rusqlite = "0.10"
 
 # Trousseau système (Keychain macOS, Credential Manager Windows, Secret
 # Service Linux via zbus — pur Rust, aucune dépendance système sur Linux).
@@ -67,7 +67,7 @@ tokio-stream = "0.1"
 regex = "1"
 
 # JWT pour Qdrant granular access keys
-jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 
 pdf-extract = "0.12"
 sha2 = "0.10"
