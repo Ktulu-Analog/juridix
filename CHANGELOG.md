@@ -7,6 +7,75 @@ et ce projet adhère au [Versioning Sémantique](https://semver.org/lang/fr/).
 
 ---
 
+## [1.1.9] — 2026-12-19
+
+### Sécurité
+
+- **Boucle d'outils MCP** (`mcp_guard.rs`) : un appel identique (même outil, mêmes arguments) n'est plus
+  réexécuté ; au plus `MCP_MAX_CALLS_PER_TURN` appels (défaut 4) sont traités par tour ; la boucle passe en
+  « dernier tour » (sans outil) après `MCP_BUDGET_SECS` secondes (défaut 180, 0 = sans budget) ou après deux
+  tours sans appel nouveau, en plus de la limite `MCP_MAX_TURNS`.
+- **Arguments d'outils** : un JSON invalide n'est plus remplacé par `{}` ; les arguments sont validés contre le
+  schéma de l'outil (paramètres requis, inconnus, type, énumération) et rejetés avec un message au modèle.
+- **Contenu non fiable** : les résultats d'outils sont plafonnés (`MCP_MAX_RESULT_CHARS`, défaut 60000, avec
+  marqueur de troncature) et encadrés comme *donnée* (`<<<RESULTAT_OUTIL …>>>`), le contexte documentaire ne peut
+  plus fabriquer sa ligne de séparation, une consigne précise que « le texte de l'outil fait foi » vaut pour le
+  libellé et jamais pour des instructions, et une détection heuristique d'injection journalise et signale au
+  modèle les formulations suspectes. Les noms d'outils insérés dans le message système sont assainis.
+- **Interface** : le HTML des contenus tiers (Légifrance, Judilibre, sorties d'outils) est nettoyé par DOMPurify
+  (même liste blanche qu'avant) au lieu du sanitiseur maison, qui laissait passer un `href` dont le schéma
+  `javascript:` était coupé par un saut de ligne ou une tabulation ; les SVG générés par le modèle reçoivent en plus une
+  seconde passe DOMPurify ; Mermaid passe en `securityLevel: 'strict'`. Nouveaux tests unitaires (Vitest, jsdom) avec
+  une soixantaine de charges hostiles, exécutés par la CI (`npm test`).
+- **Surface Tauri** : `withGlobalTauri` est désactivé (plus d'objet global `window.__TAURI__` : un script injecté ne
+  peut plus appeler librement toutes les commandes) ; le frontend passe par `@tauri-apps/api` (`tauriBridge.ts`) ;
+  permissions `fs:allow-write` et `fs:allow-write-text-file` retirées (jamais appelées par l'interface).
+- **Distribution** : la release publie les sommes SHA-256 des installeurs (`SHA256SUMS-<plateforme>.txt`) et une
+  attestation de provenance GitHub ; les tests frontend s'exécutent avant la construction ; `npm ci` remplace
+  `npm install` à la racine. `docs/CHECKLIST_RELEASE.md` (déjà citée par le workflow) est ajoutée.
+- **Tests de la boucle d'outils** : la décision sur un lot d'appels (`plan_call`), la mise en forme des résultats
+  (`render_result`) et le choix du dernier tour (`is_last_turn`) sont extraits de `api.rs` dans `mcp_guard.rs` ;
+  13 scénarios avec un faux LLM et un faux serveur MCP en mémoire couvrent doublon, boucle sur le même appel,
+  JSON invalide, schéma, outil inventé, plafond d'appels, résultat piégé, résultat énorme, budget épuisé et limite
+  de tours. Chaque appel demandé reçoit exactement une réponse `tool`.
+- **Dépendances frontend** : `vite` 8.4.4 corrige l'avis GHSA-p4f5-76q4-ffq7 (serveur de développement exposé au
+  réseau ; sans effet sur l'application construite) ; `jsdom` 28 pour les tests, compatible avec Node ≥ 22.12.
+
+### Corrigé
+
+- **Extraction de documents** : la troncature à 500 000 octets pouvait faire paniquer l'application quand un
+  caractère accentué chevauchait cette limite (`&texte[..N]`) ; elle coupe désormais sur une frontière de caractère.
+  L'extraction (PDF surtout) ne s'exécute plus dans un thread du runtime asynchrone : elle passe par
+  `spawn_blocking` avec un délai de 120 s, une panique de `pdf-extract` sur un PDF malformé devient une erreur,
+  et un fichier sans signature `%PDF-` est refusé d'emblée.
+- **Export Word (.docx) et export RGPD (.zip) depuis l'application** : la boîte de dialogue « Enregistrer sous »
+  était appelée avec un paramètre `payload` alors que le plugin dialog attend `options`, et l'écriture du .docx
+  passait un objet JSON à `plugin:fs|write_file` qui attend le chemin dans un en-tête et le contenu en corps brut,
+  sans la permission `fs:allow-write-file` ; le .docx retombait donc sur un téléchargement navigateur. Les deux
+  appels passent maintenant par `tauriBridge.ts` (`saveDialog`, `saveBytesWithDialog`), avec test du protocole.
+  La permission `fs:allow-write-file` ne porte que sur le fichier choisi dans la boîte de dialogue.
+- **Décisions administratives illisibles dans le chat** : `legifrance_jurisprudence` rejoint les outils
+  « Essentiels » de Légifrance (7 + 3 au lieu de 6 + 3). Sans lui, une décision du Conseil d'État ou du
+  Conseil constitutionnel trouvée par `legifrance_rechercher` ne pouvait pas être lue.
+- **Consigne et outils exposés** : la consigne de l'espace Juris décrit tout le catalogue (62 + 8 outils) alors
+  que le profil par défaut n'en expose que quelques-uns, et un `prompts.yml` déjà installé n'est jamais réécrit.
+  Le message système liste désormais les outils réellement disponibles dans la conversation et interdit
+  d'appeler les autres.
+- **Limite de tours d'outils** : à la 12e itération, le serveur renvoyait un JSON que l'interface ne lit pas
+  (bulle vide, tout le travail perdu). Au dernier tour, le modèle ne peut plus appeler d'outil
+  (`tool_choice: none`) et doit conclure avec ce qu'il a récupéré ; s'il rappelle un outil malgré tout, le message
+  de limite est émis en SSE.
+- **Consigne « images MCP »** : elle était ajoutée au message système après sa copie dans la requête et n'était donc
+  jamais envoyée au modèle ; elle l'est maintenant.
+
+### Modifié
+
+- Suppression des copies obsolètes `src-tauri/src-tauri/` et `src-tauri/frontend/` (antérieures à la montée de
+  version de Rust) et des fichiers `mcp_servers.example.json`, que plus aucun code ne lit
+  (`JURIDIX_MCP_CONFIG` n'existe plus).
+- README : Judilibre couvre l'ordre judiciaire ; la jurisprudence administrative et constitutionnelle vient de
+  Légifrance.
+
 ## [1.1.8] — 2026-12-13
 
 ### Sécurité

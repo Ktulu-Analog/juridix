@@ -14,6 +14,7 @@
 import TurndownService from 'turndown';
 import { getDroitADate } from '../../../utils/droitADate';
 import { bandeauDroitADate } from './version-dates';
+import { sanitizeHtml } from './sanitize';
 
 // ── Dates ─────────────────────────────────────────────────────────────────────
 
@@ -278,95 +279,8 @@ export function formatPlainTextAsHtml(text: string): string {
   return out.join('');
 }
 
-// ── Sanitizer HTML minimal (sans dépendance externe) ─────────────────────────
-// Conserve la sémantique Légifrance (articleNote, sommaire, renvois…) mais
-// élimine tout ce qui peut exécuter du JS ou casser la mise en page.
-
-const ALLOWED_TAGS = new Set([
-  'p','br','hr','div','section','article','aside','header','footer',
-  'h1','h2','h3','h4','h5','h6',
-  'ul','ol','li','dl','dt','dd',
-  'table','thead','tbody','tfoot','tr','th','td','caption','colgroup','col',
-  'strong','b','em','i','u','s','del','ins','mark','abbr','cite','q','sub','sup',
-  'span','a','blockquote','pre','code','kbd','samp','var',
-  'details','summary',
-  'figure','figcaption',
-  'time', 'small',
-]);
-
-const ALLOWED_ATTRS: Record<string, string[]> = {
-  a:       ['href', 'title', 'target', 'rel'],
-  abbr:    ['title'],
-  time:    ['datetime'],
-  td:      ['colspan', 'rowspan'],
-  th:      ['colspan', 'rowspan', 'scope'],
-  col:     ['span'],
-  colgroup:['span'],
-  // Tous les éléments peuvent avoir class + data-* + id + style limité
-  '*':     ['class', 'id', 'title', 'lang', 'dir'],
-};
-
-/** Sanitise un HTML brut et retourne du HTML sûr. */
-export function sanitizeHtml(html: string): string {
-  if (!html) return '';
-  // Utilise le DOMParser du navigateur (disponible dans Tauri WebView)
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-
-  function cleanNode(node: Node): Node | null {
-    if (node.nodeType === Node.TEXT_NODE) return node.cloneNode();
-    if (node.nodeType !== Node.ELEMENT_NODE) return null;
-    const el = node as Element;
-    const tag = el.tagName.toLowerCase();
-
-    // Supprime balises dangereuses et leur contenu
-    if (['script','style','svg','math','form','input','button','select','textarea',
-         'iframe','frame','object','embed','applet','link','meta','base'].includes(tag)) {
-      return null;
-    }
-
-    // Si la balise n'est pas dans la liste autorisée, on garde le contenu mais
-    // on remplace la balise par un span neutre (pour conserver le texte).
-    const outTag = ALLOWED_TAGS.has(tag) ? tag : 'span';
-    const out = document.createElement(outTag);
-
-    // Copie les attributs autorisés
-    const globalAllowed = ALLOWED_ATTRS['*'] || [];
-    const tagAllowed    = ALLOWED_ATTRS[outTag] || [];
-    const allowed       = new Set([...globalAllowed, ...tagAllowed]);
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      if (allowed.has(name) || name.startsWith('data-')) {
-        // Bloque les attributs dangereux même dans les listes autorisées
-        const val = attr.value;
-        if (/javascript:/i.test(val) || /^on/i.test(name)) continue;
-        out.setAttribute(name, val);
-      }
-    }
-
-    // Force les liens externes à s'ouvrir prudemment
-    if (outTag === 'a') {
-      const href = out.getAttribute('href') || '';
-      if (href.startsWith('http')) {
-        out.setAttribute('target', '_blank');
-        out.setAttribute('rel', 'noopener noreferrer');
-      }
-    }
-
-    // Récursion sur les enfants
-    for (const child of Array.from(el.childNodes)) {
-      const cleaned = cleanNode(child);
-      if (cleaned) out.appendChild(cleaned);
-    }
-    return out;
-  }
-
-  const container = document.createElement('div');
-  for (const child of Array.from(doc.body.childNodes)) {
-    const cleaned = cleanNode(child);
-    if (cleaned) container.appendChild(cleaned);
-  }
-  return container.innerHTML;
-}
+// ── Sanitizer HTML : voir ./sanitize.ts (DOMPurify) ──────────────────────────
+export { sanitizeHtml };
 
 /** Strip toutes les balises HTML — utilisé pour les extraits de texte courts
  *  (titres de résultats, breadcrumb, tooltip). */

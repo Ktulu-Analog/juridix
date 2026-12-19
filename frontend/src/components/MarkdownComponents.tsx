@@ -41,6 +41,7 @@ import * as echarts from 'echarts';
 import mermaid from 'mermaid';
 
 import { CitationBadge, parseCiteHref } from './CitationBadge';
+import { sanitizeSvgMarkup } from '../utils/svgSanitize';
 // ── Mermaid initialization (once) ────────────────────────────────────────────
 // ── Mermaid theme — synchronisé avec les variables CSS de l'app ─────────────
 // Light  : bg-primary=#ffffff  text-primary=#111111  border-medium=rgba(0,0,0,0.16)
@@ -148,7 +149,7 @@ function _getMermaidThemeVars(dark: boolean) {
 mermaid.initialize({
   startOnLoad: false,
   theme: 'base',
-  securityLevel: 'loose',
+  securityLevel: 'strict',
   suppressErrorRendering: true,
   themeVariables: _getMermaidThemeVars(_darkMq.matches),
 });
@@ -158,7 +159,7 @@ _darkMq.addEventListener('change', (e) => {
   mermaid.initialize({
     startOnLoad: false,
     theme: 'base',
-    securityLevel: 'loose',
+    securityLevel: 'strict',
     suppressErrorRendering: true,
     themeVariables: _getMermaidThemeVars(e.matches),
   });
@@ -368,72 +369,6 @@ function ScreenshotBlock({ raw }: ScreenshotBlockProps) {
 // Le LLM génère du SVG brut dans un bloc ```svg.
 // Affiche le SVG avec zoom/pan natif et contrôles de copie/téléchargement.
 interface SvgBlockProps { code: string; streaming?: boolean; }
-
-// Éléments SVG autorisés (liste blanche). Tout le reste — <script>,
-// <foreignObject>, <iframe>, <animate>/<set> (qui peuvent réécrire un href),
-// <a>, <image>… — est supprimé avec son contenu.
-const SVG_ALLOWED_TAGS = new Set([
-  'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc', 'style',
-  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-  'text', 'tspan', 'textpath',
-  'lineargradient', 'radialgradient', 'stop', 'pattern', 'clippath', 'mask', 'marker',
-  'filter', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite',
-  'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap', 'fedropshadow',
-  'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr', 'fegaussianblur',
-  'femerge', 'femergenode', 'femorphology', 'feoffset', 'fespecularlighting',
-  'fetile', 'feturbulence', 'fedistantlight', 'fepointlight', 'fespotlight',
-]);
-
-/** Retire d'un texte CSS ce qui permet de charger des ressources externes. */
-function cleanSvgCss(css: string): string {
-  return css
-    .replace(/@import[^;]*;?/gi, '')
-    .replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
-    .replace(/expression\s*\(/gi, '')
-    .replace(/javascript:/gi, '');
-}
-
-/**
- * Nettoie un SVG non fiable (généré par le LLM) en travaillant sur le DOM,
- * pas par regex : liste blanche d'éléments, suppression de tous les attributs
- * d'événements (on*), des href/xlink:href qui ne pointent pas vers un id local,
- * et des url() externes dans les styles.
- */
-export function sanitizeSvgMarkup(raw: string): string {
-  // Le parseur HTML est tolérant aux SVG mal formés (contrairement au XML strict).
-  const doc = new DOMParser().parseFromString(raw, 'text/html');
-  const root = doc.querySelector('svg');
-  if (!root) return '';
-
-  // NB : `Element` désigne ici le type hast importé plus haut → on type le DOM explicitement.
-  type DomEl = HTMLElement | SVGElement;
-  const walk = (el: DomEl) => {
-    for (const child of Array.from(el.children) as DomEl[]) {
-      const tag = child.localName.toLowerCase();
-      if (!SVG_ALLOWED_TAGS.has(tag)) {
-        child.remove();
-        continue;
-      }
-      if (tag === 'style') {
-        child.textContent = cleanSvgCss(child.textContent ?? '');
-      }
-      walk(child);
-    }
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      const value = attr.value;
-      if (name.startsWith('on')) { el.removeAttribute(attr.name); continue; }
-      if (name === 'href' || name === 'xlink:href') {
-        if (!value.trim().startsWith('#')) el.removeAttribute(attr.name);
-        continue;
-      }
-      if (/javascript:|data:text\/html/i.test(value)) { el.removeAttribute(attr.name); continue; }
-      if (name === 'style') el.setAttribute(attr.name, cleanSvgCss(value));
-    }
-  };
-  walk(root);
-  return root.outerHTML;
-}
 
 /** Sanitise le SVG et force quelques attributs de qualité d'affichage */
 function sanitizeSvg(raw: string): string {

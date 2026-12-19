@@ -17,6 +17,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { getInvoke, isTauriRuntime, saveDialog } from '../tauriBridge';
+
 export interface ExportReport { path: string; conversations: number; fichiers: number; chiffree: boolean; }
 export interface BackupStatus { exists: boolean; path?: string; sizeBytes?: number; modified?: string; }
 export interface WipeReport { fichiersSupprimes: string[]; avertissements: string[]; redemarrageRequis: boolean; }
@@ -25,13 +27,13 @@ export interface WipeReport { fichiersSupprimes: string[]; avertissements: strin
 export const WIPE_WORD = 'EFFACER';
 
 function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const f = (window as any).__TAURI__?.core?.invoke;
+  const f = getInvoke();
   if (!f) return Promise.reject(new Error('Cette fonction nécessite l\'application Juridix (hors navigateur de développement).'));
-  return f(cmd, args);
+  return f<T>(cmd, args);
 }
 
 export function isDesktopApp(): boolean {
-  return !!(window as any).__TAURI__?.core?.invoke;
+  return isTauriRuntime();
 }
 
 /** `localStorage` sérialisé, sans les éventuels secrets de repli (le backend les retire aussi). */
@@ -51,14 +53,10 @@ function isoDate(d = new Date()): string {
 
 /** Demande l'emplacement (dialogue d'enregistrement) puis écrit l'archive. `null` = annulé. */
 export async function exportUserData(password?: string): Promise<ExportReport | null> {
-  const internals = (window as any).__TAURI_INTERNALS__;
-  if (!internals?.invoke) throw new Error('Cette fonction nécessite l\'application Juridix.');
-  const dest = await internals.invoke('plugin:dialog|save', {
-    payload: {
-      defaultPath: `juridix-export-${isoDate()}.zip`,
-      filters: [{ name: 'Archive ZIP', extensions: ['zip'] }],
-    },
-  }) as string | null;
+  if (!isTauriRuntime()) throw new Error('Cette fonction nécessite l\'application Juridix.');
+  const dest = await saveDialog(`juridix-export-${isoDate()}.zip`, [
+    { name: 'Archive ZIP', extensions: ['zip'] },
+  ]);
   if (!dest) return null;
   return invoke<ExportReport>('export_user_data', {
     dest,

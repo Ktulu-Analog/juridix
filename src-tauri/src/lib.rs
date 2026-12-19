@@ -23,6 +23,7 @@ mod extract;
 mod juridique;
 mod mcp;
 mod mcp_grants;
+mod mcp_guard;
 mod mcp_pack;
 mod mcp_stdio;
 mod models;

@@ -31,6 +31,8 @@
 // l'application). Il devra le ressaisir au prochain lancement.
 // ============================================================================
 
+import { getInvoke } from './tauriBridge';
+
 /** Champs de `Settings` déplacés vers le stockage sécurisé. */
 export const SECRET_KEYS = ['bearer', 'qdrant_api_key', 'piste_client_secret'] as const;
 export type SecretKey = (typeof SECRET_KEYS)[number];
@@ -38,7 +40,7 @@ export type SecretKey = (typeof SECRET_KEYS)[number];
 type TauriInvoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 function tauriInvoke(): TauriInvoke | undefined {
-  return (window as any).__TAURI__?.core?.invoke;
+  return getInvoke() as TauriInvoke | undefined;
 }
 
 let secretIssue: string | null = null;

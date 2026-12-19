@@ -4,13 +4,14 @@
 
 [![CI](https://github.com/Ktulu-Analog/juridix/actions/workflows/ci.yml/badge.svg)](https://github.com/Ktulu-Analog/juridix/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.1.8-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.9-green.svg)](CHANGELOG.md)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8D8?logo=tauri)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.89+-orange?logo=rust)](https://rustup.rs)
 
 Juridix est un assistant IA desktop spécialisé en droit français. Il permet d'**interroger
 directement les sources officielles** — **Légifrance** (codes, lois, décrets, JO, conventions
-collectives…) et **JUDILIBRE** (jurisprudence judiciaire, administrative, constitutionnelle) —
+collectives…, avec une sélection de jurisprudence administrative et constitutionnelle et les délibérations CNIL)
+et **JUDILIBRE** (jurisprudence de l'ordre judiciaire : Cour de cassation, cours d'appel, tribunaux judiciaires) —
 puis de **faire traiter les documents consultés par une IA** : synthèse, analyse contradictoire,
 extraction des points clés, réponses sourcées à jour — et de **surveiller l'actualité juridique**
 (veille automatisée, synthèse de veille, vérification des citations produites par le modèle).
@@ -43,6 +44,17 @@ L'application est **souveraine par conception** :
   Qdrant local ou auto-hébergé — jamais de service SaaS imposé.
 - **Aucune ressource tierce au chargement** : polices et styles sont embarqués, et Juridix
   n'affiche plus d'images distantes (voir [Sécurité](#sécurité)).
+
+---
+
+## Version 1.1.9
+
+**Sécurité de la boucle d'outils MCP** : un appel d'outil identique n'est plus rejoué, le nombre d'appels, la durée et
+la taille des résultats sont plafonnés, les arguments sont validés contre le schéma de l'outil, et les résultats
+d'outils et extraits documentaires sont présentés au modèle comme des données non fiables. Correctifs : décisions
+administratives lisibles (`legifrance_jurisprudence`), liste des outils réellement disponibles, limite de tours qui
+ne perd plus la réponse. Variables optionnelles : `MCP_MAX_CALLS_PER_TURN`, `MCP_MAX_RESULT_CHARS`,
+`MCP_BUDGET_SECS`. Aucune migration à prévoir. Détail : [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -416,7 +428,7 @@ d'activer chaque serveur. Il affiche le nombre réel d'outils et laisse choisir 
 
 | Profil | Outils | Coût approximatif |
 |---|---|---|
-| **Essentiels** (défaut) | 6 + 3 | ≈ 1 450 jetons par requête |
+| **Essentiels** (défaut) | 7 + 3 | ≈ 1 450 jetons par requête avant l'ajout de `legifrance_jurisprudence` ; valeur exacte affichée dans l'application |
 | **Tous** | 62 + 8 | ≈ 7 600 jetons par requête |
 | **Personnalisé** | liste au choix | annoncé avant de choisir |
 

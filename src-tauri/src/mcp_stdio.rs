@@ -108,6 +108,10 @@ pub fn official_specs() -> Vec<Spec> {
                 "legifrance_loi_decret",
                 "legifrance_jorf",
                 "legifrance_versions_article",
+                // Lecture d'une décision administrative ou constitutionnelle trouvée via
+                // `legifrance_rechercher` (fonds CETAT, CONSTIT, JURI…) : sans lui, elle se
+                // trouve mais ne se lit pas.
+                "legifrance_jurisprudence",
             ]),
         },
         Spec {
@@ -2239,7 +2243,7 @@ for line in sys.stdin:
 
         // 5 bis. Le VRAI nombre d'outils des serveurs, et les trois modes de sélection.
         for (id, total_attendu, essentiels) in
-            [("mcp-legifrance", 62usize, 6usize), ("mcp-judilibre", 8, 3)]
+            [("mcp-legifrance", 62usize, 7usize), ("mcp-judilibre", 8, 3)]
         {
             let cat = hub.catalog(id).await.unwrap();
             println!(

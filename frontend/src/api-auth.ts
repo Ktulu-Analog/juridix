@@ -20,6 +20,7 @@
 // jeton : il ne peut donc plus piloter l'API locale depuis le navigateur.
 
 import { API_BASE } from './constants';
+import { getInvoke } from './tauriBridge';
 
 const TOKEN_HEADER = 'X-Juridix-Token';
 
@@ -38,10 +39,9 @@ function isApiUrl(url: string): boolean {
  */
 export async function installApiAuth(): Promise<void> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const tauri = (window as any).__TAURI__;
-    if (tauri?.core?.invoke) {
-      apiToken = await tauri.core.invoke('get_api_token');
+    const invoke = getInvoke();
+    if (invoke) {
+      apiToken = await invoke<string>('get_api_token');
     } else {
       // Développement dans un navigateur, hors Tauri : jeton fixé via
       // JURIDIX_API_TOKEN (build debug du backend) et VITE_JURIDIX_API_TOKEN.

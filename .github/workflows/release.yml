@@ -6,7 +6,9 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write
+  contents: write      # créer le brouillon de release et y joindre les fichiers
+  id-token: write      # attestation de provenance (signature sans clé, via OIDC)
+  attestations: write
 
 jobs:
   release:
@@ -59,13 +61,14 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
 
       - name: Install root dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Install frontend dependencies & build
+      - name: Install frontend dependencies, test & build
         working-directory: frontend
-        run: npm ci && npm run build
+        run: npm ci && npm test && npm run build
 
       - name: Build Tauri app
+        id: tauri
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -84,3 +87,33 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           projectPath: src-tauri
           tauriScript: npx tauri
+
+      # ── Intégrité des installeurs ────────────────────────────────────────────
+      # Sans mise à jour automatique, les utilisateurs téléchargent les installeurs à la main :
+      # on publie leurs empreintes SHA-256 et une attestation de provenance (build GitHub Actions).
+      - name: Calcul des sommes SHA-256 des installeurs
+        id: sums
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: node .github/scripts/release-checksums.mjs "${{ matrix.platform }}"
+
+      # Ne bloque pas la release : l'attestation exige un dépôt public (ou un plan qui la permet).
+      - name: Attestation de provenance des installeurs
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ steps.sums.outputs.file }}
+
+      - name: Joindre les sommes SHA-256 au brouillon de release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+          SUMS_FILE: ${{ steps.sums.outputs.file }}
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Content-Type: text/plain" \
+            --data-binary "@${SUMS_FILE}" \
+            "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${SUMS_FILE}"
