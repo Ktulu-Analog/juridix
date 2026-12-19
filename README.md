@@ -58,36 +58,6 @@ ne perd plus la réponse. Variables optionnelles : `MCP_MAX_CALLS_PER_TURN`, `MC
 
 ---
 
-## Version 1.1.8
-
-**Sécurité et maintenance** : mise à jour des dépendances signalées par `npm audit` et `cargo audit` (dont
-`jsonwebtoken` 12 et `rusqlite` 0.43 / SQLCipher 4.20), version minimale de Rust relevée à **1.89** (valeur réelle),
-et suppression de dépendances et de règles d'audit devenues inutiles. Les bases chiffrées existantes restent lisibles ;
-aucune migration à prévoir. Détail, dont la liste des suppressions : [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## Version 1.1.7
-
-Correctif : erreur **HTTP 429** (« Too Many Requests ») des API PISTE (Légifrance, Judilibre) — limitation de débit
-et reprise automatique. Aucune migration à prévoir. Détail : [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## Version 1.1.6
-
-Correctif : erreur **HTTP 422** (`extra_forbidden`) avec les modèles qui valident strictement le corps des
-requêtes, lors d'un appel d'outil MCP. Aucune migration à prévoir. Détail : [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## Version 1.1.5
-
-Synthèse de veille, droits RGPD (export et effacement), vérification des citations, veille
-juridique en tâche de fond, serveurs MCP officiels Légifrance/Judilibre et durcissement
-de la sécurité. La 1.1.5 rend la **signature du pack MCP obligatoire**, remplace l'évaluation
-des blocs ECharts par une analyse JSON et met à jour les dépendances vulnérables. Détail complet :
-[CHANGELOG.md](CHANGELOG.md).
 
 **À savoir en mettant à jour depuis la 1.0.0 :**
 
